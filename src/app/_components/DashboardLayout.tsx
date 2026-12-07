@@ -15,6 +15,7 @@ import { StepSequencer } from "./StepSequencer";
 import { TempoDisplay } from "./TempoDisplay";
 import { TransportControls } from "./TransportControls";
 import { ISSUES_URL, SYNTHWAVE_VERSION } from "@/lib/version";
+import { CHANGELOG } from "@/lib/changelog";
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
@@ -130,6 +131,8 @@ export function DashboardLayout() {
   const [layouts, setLayouts] = useState<Layouts>(DEFAULT_LAYOUTS);
   const [ready, setReady] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const changelogRef = useRef<HTMLDivElement | null>(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const lastSavedRef = useRef<string | null>(null);
   const [breakpoint, setBreakpoint] = useState<keyof Layouts>("lg");
   const contentRefs = useRef<Record<CardId, HTMLDivElement | null>>({
@@ -182,6 +185,26 @@ export function DashboardLayout() {
     if (!ready) return;
     persistLayouts(layouts);
   }, [layouts, ready]);
+
+  useEffect(() => {
+    if (!changelogOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const node = changelogRef.current?.parentElement;
+      if (node && event.target instanceof Node && node.contains(event.target)) return;
+      setChangelogOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setChangelogOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [changelogOpen]);
 
   const handleExport = () => {
     const payload = {
@@ -291,9 +314,62 @@ export function DashboardLayout() {
         </div>
         <div className="flex flex-col items-end gap-4">
           <div className="flex items-center gap-2">
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold tracking-[0.15em] text-amber-300">
-              v{SYNTHWAVE_VERSION}
-            </span>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setChangelogOpen((value) => !value)}
+                aria-expanded={changelogOpen}
+                aria-haspopup="dialog"
+                className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold tracking-[0.15em] text-amber-300 transition hover:border-amber-300 hover:bg-amber-500/20"
+              >
+                v{SYNTHWAVE_VERSION}
+              </button>
+              {changelogOpen && (
+                <div
+                  ref={changelogRef}
+                  role="dialog"
+                  aria-label="Changelog"
+                  className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-amber-500/30 bg-slate-950/95 p-4 text-left shadow-2xl backdrop-blur"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300">
+                      Changelog
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setChangelogOpen(false)}
+                      aria-label="Close changelog"
+                      className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 transition hover:border-slate-500 hover:text-slate-200"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="theme-scrollbar max-h-72 space-y-4 overflow-y-auto pr-1">
+                    {CHANGELOG.map((entry) => (
+                      <div key={`${entry.version}-${entry.date}`}>
+                        <p className="font-mono text-xs font-semibold text-slate-100">
+                          v{entry.version}
+                          <span className="ml-2 text-[10px] font-normal tracking-[0.1em] text-slate-500">
+                            {entry.date}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-amber-200/80">{entry.title}</p>
+                        <ul className="mt-1.5 space-y-1">
+                          {entry.notes.map((note) => (
+                            <li key={note} className="flex gap-2 text-xs leading-relaxed text-slate-400">
+                              <span aria-hidden="true" className="text-amber-500">
+                                ·
+                              </span>
+                              <span>{note}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
             <a
               href={ISSUES_URL}
               target="_blank"

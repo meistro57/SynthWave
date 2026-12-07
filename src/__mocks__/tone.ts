@@ -114,15 +114,17 @@ class MockFFT extends MockToneAudioNode {
     this.size = size ?? 32;
   }
   getValue() {
-    return Array.from({ length: this.size }, () => -60);
+    // Real Tone.FFT returns a Float32Array; some callers use .subarray().
+    return new Float32Array(this.size).fill(-60);
   }
 }
 
 class MockStereoWidener extends MockToneAudioNode {
-  width = 0.5;
+  // Real Tone.StereoWidener exposes width as a Signal (`width.width.value`).
+  width = { value: 0.5 };
   constructor(width?: number) {
     super();
-    if (width !== undefined) this.width = width;
+    if (width !== undefined) this.width.value = width;
   }
 }
 
@@ -256,6 +258,7 @@ const MockTransport = {
   pause: jest.fn(),
   clear: jest.fn(),
   scheduleRepeat: jest.fn().mockReturnValue(1),
+  scheduleOnce: jest.fn().mockReturnValue(2),
   position: "0:0:0",
   state: "stopped" as string,
 };
