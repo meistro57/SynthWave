@@ -10,6 +10,7 @@ import { MasterMeter } from "./MasterMeter";
 import { MasterSection } from "./MasterSection";
 import { MixerDesk } from "./MixerDesk";
 import { SongArranger } from "./SongArranger";
+import { PianoRoll } from "./PianoRoll";
 import { StepSequencer } from "./StepSequencer";
 import { TempoDisplay } from "./TempoDisplay";
 import { TransportControls } from "./TransportControls";
@@ -26,6 +27,7 @@ const CARD_IDS = [
   "masterMeter",
   "machineRack",
   "stepSequencer",
+  "pianoRoll",
   "songArranger",
   "effectsRack",
   "mixerDesk",
@@ -46,6 +48,7 @@ const CARD_DEFINITIONS: CardDefinition[] = [
   { id: "masterMeter", title: "Master Meter", component: <MasterMeter /> },
   { id: "machineRack", title: "Machine Rack", component: <MachineRack /> },
   { id: "stepSequencer", title: "Step Sequencer", component: <StepSequencer /> },
+  { id: "pianoRoll", title: "Piano Roll", component: <PianoRoll /> },
   { id: "songArranger", title: "Song Arranger", component: <SongArranger /> },
   { id: "effectsRack", title: "Effects Rack", component: <EffectsRack /> },
   { id: "mixerDesk", title: "Mixer Desk", component: <MixerDesk /> },
@@ -134,6 +137,7 @@ export function DashboardLayout() {
     masterMeter: null,
     machineRack: null,
     stepSequencer: null,
+    pianoRoll: null,
     songArranger: null,
     effectsRack: null,
     mixerDesk: null,
