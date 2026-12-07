@@ -7,7 +7,7 @@ import { triggerBassLine } from "@/audio/instruments/bassLine";
 import { triggerFMSynth } from "@/audio/instruments/fmSynth";
 import { triggerPCMSynth } from "@/audio/instruments/pcmSynth";
 import { setSubSynthPan, triggerSubSynth } from "@/audio/instruments/subSynth";
-import { useMachineTargetStore, type MachineTarget } from "@/store/useMachineTargetStore";
+import { useMachineTargetStore } from "@/store/useMachineTargetStore";
 import { usePianoRollStore, type PianoRollNote } from "@/store/usePianoRollStore";
 import { useTransportStore } from "@/store/useTransportStore";
 
@@ -136,11 +136,34 @@ export function PianoRoll() {
     [moveNote, resizeNote, snap],
   );
 
+  // A pointer listener must be removed by the exact reference that added it. The
+  // original version declared endDrag inside its own useCallback and named itself in
+  // the deps, so the closure captured its own first identity: after a parameter
+  // change each drag attached a new pointerup handler and removed one that was never
+  // attached, leaking a listener per drag.
+  //
+  // Fix is structural, not a patch: the pointerup handler is stored in a ref and never
+  // names itself, so endDrag is a plain function whose identity does not matter.
+  const pointerUpRef = useRef<((e: PointerEvent) => void) | null>(null);
+
   const endDrag = useCallback(() => {
     dragRef.current = null;
     window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", endDrag);
+    if (pointerUpRef.current) {
+      window.removeEventListener("pointerup", pointerUpRef.current);
+      pointerUpRef.current = null;
+    }
   }, [onPointerMove]);
+
+  useEffect(() => {
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      if (pointerUpRef.current) {
+        window.removeEventListener("pointerup", pointerUpRef.current);
+        pointerUpRef.current = null;
+      }
+    };
+  }, [onPointerMove, endDrag]);
 
   const startDrag = (e: React.PointerEvent, note: PianoRollNote, mode: "move" | "resize") => {
     e.stopPropagation();
@@ -156,7 +179,11 @@ export function PianoRoll() {
       originDuration: note.duration,
     };
     window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", endDrag);
+    const onPointerUp = () => {
+      endDrag();
+    };
+    pointerUpRef.current = onPointerUp;
+    window.addEventListener("pointerup", onPointerUp);
   };
 
   const handleGridClick = (e: React.MouseEvent, pitch: number) => {
