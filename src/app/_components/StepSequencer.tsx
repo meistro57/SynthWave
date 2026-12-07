@@ -58,12 +58,37 @@ type LocalSequencerSettings = Pick<
   "editMode" | "randomizeDensity" | "randomizeSeed" | "octaveShift"
 >;
 
+function isRowMatrix(value: unknown): value is number[][] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((row) => Array.isArray(row) && row.length > 0)
+  );
+}
+
+/**
+ * A pattern is only usable if it carries a real grid. Entries missing one
+ * (e.g. hand-written JSON with probability/gate/ratchet but no grid) would
+ * otherwise be loaded into the store as `undefined` and crash the render on
+ * `grid.length`.
+ */
+function isLoadablePattern(value: unknown): value is SequencerPattern {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<SequencerPattern>;
+  return isRowMatrix(candidate.grid);
+}
+
 function loadPatterns(): PatternMap {
   if (typeof window === "undefined") return {};
   const raw = window.localStorage.getItem(STORAGE_KEY);
   if (!raw) return {};
   try {
-    return JSON.parse(raw) as PatternMap;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const entries = Object.entries(parsed as Record<string, unknown>).filter(([, pattern]) =>
+      isLoadablePattern(pattern),
+    );
+    return Object.fromEntries(entries) as PatternMap;
   } catch {
     return {};
   }
@@ -198,6 +223,7 @@ export function StepSequencer() {
   const [randomizeSeed, setRandomizeSeed] = useState<number | null>(localSettings.randomizeSeed);
   const [octaveShift, setOctaveShift] = useState(localSettings.octaveShift);
   const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState("");
 
   const machines = useRackStore((state) => state.machines);
 
@@ -656,8 +682,15 @@ export function StepSequencer() {
 
   const handleImportPattern = () => {
     if (!importText.trim()) return;
+    setImportError("");
     try {
-      const parsed = JSON.parse(importText) as SequencerPattern;
+      const parsed = JSON.parse(importText) as Partial<SequencerPattern>;
+      if (!isLoadablePattern(parsed)) {
+        // Refuse rather than half-load: an import without a grid used to
+        // write `undefined` into the store and crash the whole card.
+        setImportError("That pattern has no usable `grid` (a non-empty 2D array).");
+        return;
+      }
       const fallbackSteps = parsed.steps ?? steps;
       const normalized: SequencerPattern = {
         name: parsed.name ?? "Imported",
@@ -672,7 +705,7 @@ export function StepSequencer() {
       loadPattern(normalized);
       setTagInput(normalized.tags?.join(", ") ?? "");
     } catch {
-      // ignore parse errors for now
+      setImportError("That is not valid pattern JSON.");
     }
   };
 
@@ -1347,6 +1380,11 @@ export function StepSequencer() {
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs text-slate-100"
             />
           </label>
+          {importError && (
+            <p className="text-xs text-rose-300" role="alert">
+              {importError}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
             <button
               type="button"

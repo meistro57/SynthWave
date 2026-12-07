@@ -224,8 +224,10 @@ export const useSequencerStore = create<SequencerState>((set, get) => ({
   loadPattern: (pattern) =>
     set({
       steps: pattern.steps ?? DEFAULT_STEPS,
-      grid: pattern.grid,
-      probability: pattern.probability,
+      grid: pattern.grid ?? createGrid(SEQUENCER_NOTES.length, pattern.steps ?? DEFAULT_STEPS, 0),
+      probability:
+        pattern.probability ??
+        createGrid(SEQUENCER_NOTES.length, pattern.steps ?? DEFAULT_STEPS, 1),
       gate: pattern.gate ?? createGrid(SEQUENCER_NOTES.length, pattern.steps ?? DEFAULT_STEPS, 1),
       ratchet:
         pattern.ratchet ?? createGrid(SEQUENCER_NOTES.length, pattern.steps ?? DEFAULT_STEPS, 1),

@@ -185,4 +185,49 @@ describe("StepSequencer", () => {
     await user.selectOptions(select, "8n");
     expect(useSequencerStore.getState().resolution).toBe("8n");
   });
+
+  it("does not crash when loading a pattern that has no grid", () => {
+    // Regression: an imported pattern carrying probability/gate/ratchet but no
+    // grid used to write `undefined` into the store, and the next render threw
+    // "Cannot read properties of undefined (reading 'length')" at the
+    // visibleRowCount expression, unmounting the whole dashboard.
+    expect(() =>
+      useSequencerStore.getState().loadPattern({
+        name: "gridless",
+        steps: DEFAULT_STEPS,
+        resolution: "16n",
+        probability: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        gate: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        ratchet: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+      } as never),
+    ).not.toThrow();
+
+    const state = useSequencerStore.getState();
+    expect(state.grid).toHaveLength(ROWS);
+    expect(state.grid[0]).toHaveLength(DEFAULT_STEPS);
+
+    expect(() => render(<StepSequencer />)).not.toThrow();
+    expect(screen.getByText("16-Step Grid")).toBeInTheDocument();
+  });
+
+  it("ignores malformed stored patterns instead of loading them", () => {
+    localStorageMock.setItem(
+      "synthwave.sequencer.patterns",
+      JSON.stringify({
+        broken: { name: "broken", steps: 16, resolution: "16n" },
+        good: {
+          name: "normal",
+          steps: 16,
+          resolution: "16n",
+          grid: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 0)),
+          probability: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+          gate: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+          ratchet: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        },
+      }),
+    );
+
+    expect(() => render(<StepSequencer />)).not.toThrow();
+    expect(screen.getByText("16-Step Grid")).toBeInTheDocument();
+  });
 });
