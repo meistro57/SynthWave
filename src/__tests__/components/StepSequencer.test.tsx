@@ -230,4 +230,32 @@ describe("StepSequencer", () => {
     expect(() => render(<StepSequencer />)).not.toThrow();
     expect(screen.getByText("16-Step Grid")).toBeInTheDocument();
   });
+
+  it("imports a pattern wrapped in an exported patterns file", async () => {
+    const user = userEvent.setup();
+    render(<StepSequencer />);
+
+    const wrapped = {
+      "Night Hub Groove": {
+        name: "Night Hub Groove",
+        steps: DEFAULT_STEPS,
+        resolution: "16n",
+        grid: Array.from({ length: ROWS }, (_, r) =>
+          Array.from({ length: DEFAULT_STEPS }, (_, c) => (r === 1 && c === 2 ? 1 : 0)),
+        ),
+        probability: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        gate: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        ratchet: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+        tags: ["night"],
+      },
+    };
+
+    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    await user.click(textarea);
+    await user.paste(JSON.stringify(wrapped));
+    await user.click(screen.getByRole("button", { name: "Import" }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(useSequencerStore.getState().grid[1][2]).toBe(1);
+  });
 });

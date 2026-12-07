@@ -78,6 +78,16 @@ function isLoadablePattern(value: unknown): value is SequencerPattern {
   return isRowMatrix(candidate.grid);
 }
 
+function pickPatternFromImport(value: unknown): Partial<SequencerPattern> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (isLoadablePattern(value)) return value as Partial<SequencerPattern>;
+  if (isLoadablePattern(record.pattern)) return record.pattern as Partial<SequencerPattern>;
+  const named = Object.entries(record).find(([, entry]) => isLoadablePattern(entry));
+  if (named) return named[1] as Partial<SequencerPattern>;
+  return record as Partial<SequencerPattern>;
+}
+
 function loadPatterns(): PatternMap {
   if (typeof window === "undefined") return {};
   const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -684,11 +694,16 @@ export function StepSequencer() {
     if (!importText.trim()) return;
     setImportError("");
     try {
-      const parsed = JSON.parse(importText) as Partial<SequencerPattern>;
-      if (!isLoadablePattern(parsed)) {
+      const rawParsed = JSON.parse(importText) as unknown;
+      // Accept a bare pattern *or* an exported PatternMap
+      // ({ "Pattern Name": { grid, ... } }) — the export button writes both.
+      const parsed = pickPatternFromImport(rawParsed);
+      if (!parsed || !isLoadablePattern(parsed)) {
         // Refuse rather than half-load: an import without a grid used to
         // write `undefined` into the store and crash the whole card.
-        setImportError("That pattern has no usable `grid` (a non-empty 2D array).");
+        setImportError(
+          "No pattern with a usable `grid` found. Paste either a single pattern object or an exported patterns file.",
+        );
         return;
       }
       const fallbackSteps = parsed.steps ?? steps;
