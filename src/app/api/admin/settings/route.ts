@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { readSettings, writeSettings } from "@/lib/config/settings";
 
+// Static export (GitHub Pages) has no server runtime or secret storage, so
+// this admin route is a no-op there. The standalone build keeps it fully.
+export const dynamic = "force-static";
+
+const IS_STATIC_EXPORT = process.env.NEXT_STATIC_EXPORT === "1";
+
 const MODEL_OPTIONS = [
   "openai/gpt-4o-mini",
   "openai/gpt-4o",
@@ -20,6 +26,16 @@ function maskApiKey(key: string): string {
 }
 
 export async function GET() {
+  if (IS_STATIC_EXPORT) {
+    return NextResponse.json({
+      hasApiKey: false,
+      apiKey: "",
+      model: DEFAULT_MODEL,
+      referer: DEFAULT_REFERER,
+      title: DEFAULT_TITLE,
+      modelOptions: MODEL_OPTIONS,
+    });
+  }
   const stored = await readSettings();
 
   const rawKey = stored.openrouterApiKey ?? process.env.OPENROUTER_API_KEY ?? "";
@@ -41,6 +57,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (IS_STATIC_EXPORT) {
+    return NextResponse.json(
+      { error: "Admin settings are unavailable in the static (GitHub Pages) build." },
+      { status: 501 },
+    );
+  }
   const body = (await request.json()) as {
     apiKey?: string;
     model?: string;

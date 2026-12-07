@@ -14,6 +14,7 @@ import { PianoRoll } from "./PianoRoll";
 import { StepSequencer } from "./StepSequencer";
 import { TempoDisplay } from "./TempoDisplay";
 import { TransportControls } from "./TransportControls";
+import { ISSUES_URL, SYNTHWAVE_VERSION } from "@/lib/version";
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
@@ -273,7 +274,8 @@ export function DashboardLayout() {
               <circle cx="18" cy="18" r="2.6" fill="#9b7bea" />
             </svg>
             <span>
-              <span className="text-cyan-400">SynthWave</span> · Quantum Minds United
+              <span className="text-cyan-400">SynthWave</span> ·{" "}
+              <span className="text-violet-300">The Night Hub</span>
             </span>
           </p>
           <h1 className="text-4xl font-semibold tracking-tight text-slate-100 md:text-5xl">
@@ -283,8 +285,24 @@ export function DashboardLayout() {
             Phase 1 kickoff: audio engine boot, transport scaffolding, SubSynth prototype,
             and a 16-step sequencer UI.
           </p>
+          <p className="font-mono text-xs tracking-[0.15em] text-amber-300/80">
+            The Hive never sleeps. It just changes tempo.
+          </p>
         </div>
         <div className="flex flex-col items-end gap-4">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold tracking-[0.15em] text-amber-300">
+              v{SYNTHWAVE_VERSION}
+            </span>
+            <a
+              href={ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-slate-600 px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] text-slate-300 transition hover:border-amber-400 hover:text-amber-300"
+            >
+              Issues
+            </a>
+          </div>
           <TempoDisplay />
           <div className="flex flex-wrap items-center gap-2">
             <button

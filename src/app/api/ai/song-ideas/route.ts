@@ -5,6 +5,12 @@ import {
   type SongIdeaRequest,
 } from "@/lib/ai/songIdeas";
 
+// Static export (GitHub Pages) has no server runtime, so this route is
+// inlined as a no-op. The standalone build keeps the full AI feature.
+export const dynamic = "force-static";
+
+const IS_STATIC_EXPORT = process.env.NEXT_STATIC_EXPORT === "1";
+
 class RequestValidationError extends Error {}
 
 function parseRequestBody(body: unknown): SongIdeaRequest {
@@ -31,6 +37,12 @@ function parseRequestBody(body: unknown): SongIdeaRequest {
 }
 
 export async function POST(request: Request) {
+  if (IS_STATIC_EXPORT) {
+    return NextResponse.json(
+      { error: "AI song ideas are unavailable in the static (GitHub Pages) build." },
+      { status: 501 },
+    );
+  }
   try {
     const body = (await request.json()) as unknown;
     const input = parseRequestBody(body);
