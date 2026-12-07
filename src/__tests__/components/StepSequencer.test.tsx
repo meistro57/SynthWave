@@ -258,4 +258,28 @@ describe("StepSequencer", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(useSequencerStore.getState().grid[1][2]).toBe(1);
   });
+
+  it("keeps an imported pattern in the library for slots and the arranger", async () => {
+    const user = userEvent.setup();
+    render(<StepSequencer />);
+
+    const pattern = {
+      name: "Hive B - Groove",
+      steps: DEFAULT_STEPS,
+      resolution: "16n",
+      grid: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 0)),
+      probability: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+      gate: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+      ratchet: Array.from({ length: ROWS }, () => Array.from({ length: DEFAULT_STEPS }, () => 1)),
+      tags: ["house"],
+    };
+
+    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    await user.click(textarea);
+    await user.paste(JSON.stringify(pattern));
+    await user.click(screen.getByRole("button", { name: "Import" }));
+
+    const stored = JSON.parse(localStorageMock.getItem("synthwave.sequencer.patterns") ?? "{}");
+    expect(Object.keys(stored)).toContain("Hive B - Groove");
+  });
 });

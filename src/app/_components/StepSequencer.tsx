@@ -718,6 +718,15 @@ export function StepSequencer() {
         tags: parsed.tags ?? [],
       };
       loadPattern(normalized);
+      // Keep the imported pattern in the library so it can be saved to a slot
+      // and used by the Song Arranger.
+      setPatterns((prev) => {
+        const next = { ...prev, [normalized.name]: normalized };
+        savePatterns(next);
+        return next;
+      });
+      setSelectedPattern(normalized.name);
+      setRenameValue(normalized.name);
       setTagInput(normalized.tags?.join(", ") ?? "");
     } catch {
       setImportError("That is not valid pattern JSON.");
