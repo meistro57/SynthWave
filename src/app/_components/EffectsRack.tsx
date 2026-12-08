@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { getMasterEffects } from "@/audio/audioEngine";
 import { getMachineEffectChain } from "@/audio/effects/machineEffects";
@@ -23,6 +23,71 @@ function storageKey(target: string) {
 
 function createDefaultSlots(slotCount: number): EffectSlotState[] {
   return Array.from({ length: slotCount }, () => ({ type: null, bypass: true, params: {} }));
+}
+
+/**
+ * A preset pack carries named effect-rack settings per target (master or a
+ * machine). Slots must match the target's chain length exactly, so importing a
+ * pack can never leave a half-configured chain behind.
+ */
+type PresetEntry = {
+  name: string;
+  target: (typeof TARGETS)[number]["id"];
+  description?: string;
+  slots: EffectSlotState[];
+};
+
+type PresetPack = {
+  format: string;
+  version: number;
+  name?: string;
+  presets: PresetEntry[];
+};
+
+const PRESET_FORMAT = "synthwave.effectpresets";
+const EFFECT_TYPES: EffectType[] = [
+  "distortion",
+  "filter",
+  "delay",
+  "reverb",
+  "chorus",
+  "phaser",
+  "compressor",
+  "eq",
+];
+
+function isEffectSlotState(value: unknown): value is EffectSlotState {
+  if (!value || typeof value !== "object") return false;
+  const slot = value as Partial<EffectSlotState>;
+  if (slot.type !== null && !EFFECT_TYPES.includes(slot.type as EffectType)) return false;
+  if (typeof slot.bypass !== "boolean") return false;
+  if (!slot.params || typeof slot.params !== "object") return false;
+  return Object.values(slot.params).every((param) => typeof param === "number");
+}
+
+function parsePresetPack(raw: string): PresetEntry[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("That file is not valid JSON.");
+  }
+  const pack = parsed as Partial<PresetPack>;
+  if (!pack || typeof pack !== "object" || !Array.isArray(pack.presets)) {
+    throw new Error("No presets found. Expected a SynthWave effect preset pack.");
+  }
+  const valid = pack.presets.filter(
+    (entry): entry is PresetEntry =>
+      !!entry &&
+      typeof entry.name === "string" &&
+      TARGETS.some((target) => target.id === entry.target) &&
+      Array.isArray(entry.slots) &&
+      entry.slots.every(isEffectSlotState),
+  );
+  if (valid.length === 0) {
+    throw new Error("No usable presets in that file (each needs a name, target and slots).");
+  }
+  return valid;
 }
 
 function loadSlotsForTarget(target: (typeof TARGETS)[number]["id"]) {
@@ -52,6 +117,10 @@ function loadSlotsForTarget(target: (typeof TARGETS)[number]["id"]) {
 export function EffectsRack() {
   const [target, setTarget] = useState<(typeof TARGETS)[number]["id"]>("master");
   const [slots, setSlots] = useState<EffectSlotState[]>(() => loadSlotsForTarget("master"));
+  const [presets, setPresets] = useState<PresetEntry[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [presetMessage, setPresetMessage] = useState<string | null>(null);
+  const presetFileRef = useRef<HTMLInputElement | null>(null);
 
   const effectDefs = useMemo(() => listEffectDefinitions(), []);
 
@@ -108,6 +177,82 @@ export function EffectsRack() {
     });
   };
 
+  /** Push a preset's slots into the live chain and persist them. */
+  const applySlots = (nextTarget: (typeof TARGETS)[number]["id"], nextSlots: EffectSlotState[]) => {
+    const chain = nextTarget === "master" ? getMasterEffects() : getMachineEffectChain(nextTarget);
+    if (nextSlots.length !== chain.slots.length) {
+      return false;
+    }
+    nextSlots.forEach((slot, index) => {
+      chain.setSlotEffect(index, slot.type);
+      chain.setSlotBypass(index, slot.bypass);
+      if (slot.type) chain.updateSlotParams(index, slot.params);
+    });
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(storageKey(nextTarget), JSON.stringify(nextSlots));
+    }
+    setTarget(nextTarget);
+    setSlots(nextSlots);
+    return true;
+  };
+
+  const handleImportPresets = async (file: File) => {
+    try {
+      const entries = parsePresetPack(await file.text());
+      setPresets(entries);
+      setPresetMessage(`Loaded ${entries.length} preset${entries.length === 1 ? "" : "s"}.`);
+    } catch (error) {
+      setPresets([]);
+      setPresetMessage(error instanceof Error ? error.message : "Could not read that preset pack.");
+    }
+  };
+
+  const handleApplyPreset = () => {
+    const preset = presets.find((entry) => entry.name === presetName);
+    if (!preset) return;
+    const applied = applySlots(preset.target, preset.slots);
+    const label = TARGETS.find((entry) => entry.id === preset.target)?.label ?? preset.target;
+    setPresetMessage(
+      applied
+        ? `Applied "${preset.name}" to ${label}.`
+        : `"${preset.name}" has ${preset.slots.length} slots but ${label} expects a different count.`,
+    );
+  };
+
+  const handleSavePreset = () => {
+    if (!presetName.trim()) {
+      setPresetMessage("Give the preset a name first.");
+      return;
+    }
+    const entry: PresetEntry = { name: presetName.trim(), target, slots };
+    setPresets((prev) => {
+      const without = prev.filter((item) => !(item.name === entry.name && item.target === entry.target));
+      return [...without, entry];
+    });
+    setPresetMessage(`Captured "${entry.name}" from ${target}.`);
+  };
+
+  const handleExportPresets = () => {
+    if (presets.length === 0) {
+      setPresetMessage("There is nothing to export yet.");
+      return;
+    }
+    const pack: PresetPack = {
+      format: PRESET_FORMAT,
+      version: 1,
+      name: "SynthWave Effect Presets",
+      presets,
+    };
+    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "synthwave-effect-presets.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setPresetMessage(`Exported ${presets.length} preset${presets.length === 1 ? "" : "s"}.`);
+  };
+
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-lg">
       <div className="space-y-4">
@@ -131,6 +276,78 @@ export function EffectsRack() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+            Presets
+          </span>
+          <input
+            value={presetName}
+            onChange={(event) => setPresetName(event.target.value)}
+            placeholder="Preset name"
+            aria-label="Preset name"
+            className="min-w-[8rem] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+          />
+          <button
+            type="button"
+            onClick={handleSavePreset}
+            className="rounded-full border border-slate-700 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-200 transition hover:border-emerald-400"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => presetFileRef.current?.click()}
+            className="rounded-full border border-slate-700 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-200 transition hover:border-cyan-400"
+          >
+            Import Presets
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPresets}
+            className="rounded-full border border-slate-700 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-200 transition hover:border-amber-400"
+          >
+            Export Presets
+          </button>
+          <input
+            ref={presetFileRef}
+            type="file"
+            accept="application/json,.json"
+            aria-label="Preset pack file"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void handleImportPresets(file);
+              event.target.value = "";
+            }}
+          />
+          <select
+            value={presetName && presets.some((p) => p.name === presetName) ? presetName : ""}
+            onChange={(event) => setPresetName(event.target.value)}
+            aria-label="Load preset"
+            className="rounded-full border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200"
+          >
+            <option value="">{presets.length ? "Pick a preset" : "No presets loaded"}</option>
+            {presets.map((preset) => (
+              <option key={`${preset.target}-${preset.name}`} value={preset.name}>
+                {preset.name} ({preset.target})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleApplyPreset}
+            disabled={!presets.some((p) => p.name === presetName)}
+            className="rounded-full border border-slate-700 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-200 transition hover:border-violet-400 disabled:opacity-40"
+          >
+            Apply
+          </button>
+          {presetMessage && (
+            <p className="w-full text-xs text-slate-400" role="status">
+              {presetMessage}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
